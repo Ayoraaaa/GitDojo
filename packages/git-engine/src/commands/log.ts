@@ -11,7 +11,11 @@ import {
   readCommitterTimestamp,
   resolveRefOrNull,
 } from "../engine/repository";
-import { drawCommitLines, layoutGraph } from "../engine/log-graph";
+import {
+  connectFilteredGraph,
+  drawCommitLines,
+  layoutGraph,
+} from "../engine/log-graph";
 import { matchesAny, parsePathspecs } from "../engine/pathspec";
 import { readRemoteTrackingBranches, readTags } from "../engine/refs";
 import { parseRevisionRange, resolveRevision, unknownRevisionMessage } from "../engine/revisions";
@@ -99,6 +103,7 @@ export async function runLog(ctx: GitContext, options: GitLogOptions = {}): Prom
   }
 
   let commits: GitCommitInfo[];
+  let graphHistory: GitCommitInfo[] | null = null;
   const range = options.revision === undefined ? null : parseRevisionRange(options.revision);
   if (range !== null) {
     const [left, right] = await Promise.all([
@@ -109,10 +114,12 @@ export async function runLog(ctx: GitContext, options: GitLogOptions = {}): Prom
       return failure(gitError("INVALID_REVISION", unknownRevisionMessage(options.revision ?? "")));
     }
     if (range.operator === "..") {
-      const [included, excluded] = await Promise.all([
+      const [included, excluded, fullHistory] = await Promise.all([
         readCommitsFrom(ctx, [right]),
         readCommitsFrom(ctx, [left]),
+        readCommitsFrom(ctx, [left, right]),
       ]);
+      graphHistory = fullHistory;
       const excludedOids = new Set(excluded.map((commit) => commit.oid));
       commits = included.filter((commit) => !excludedOids.has(commit.oid));
     } else {
@@ -121,21 +128,25 @@ export async function runLog(ctx: GitContext, options: GitLogOptions = {}): Prom
         readCommitsFrom(ctx, [right]),
         readCommitsFrom(ctx, [left, right]),
       ]);
+      graphHistory = combined;
       const leftOids = new Set(leftHistory.map((commit) => commit.oid));
       const rightOids = new Set(rightHistory.map((commit) => commit.oid));
       commits = combined.filter((commit) => leftOids.has(commit.oid) !== rightOids.has(commit.oid));
     }
   } else if (options.all) {
     commits = await readCommitsFrom(ctx, await allRefTips(ctx));
+    graphHistory = commits;
   } else if (options.revision !== undefined) {
     const start = await resolveRevision(ctx, options.revision);
     if (start === null) {
       return failure(gitError("INVALID_REVISION", unknownRevisionMessage(options.revision)));
     }
     commits = await readCommitsFrom(ctx, [start]);
+    graphHistory = commits;
   } else if (options.graph) {
     // The graph needs every commit after all of its children, as `--graph` makes Git do.
     commits = await readCommitsFrom(ctx, [head]);
+    graphHistory = commits;
   } else {
     commits = await readCommitsFromHead(ctx);
   }
@@ -212,8 +223,13 @@ export async function runLog(ctx: GitContext, options: GitLogOptions = {}): Prom
     });
   }
 
-  // The graph is laid out over the whole history, so lanes still open past the limit show.
-  const graph = options.graph ? layoutGraph(commits) : null;
+  // Reconnect filtered commits before laying out the graph.
+  const graphCommits =
+    options.graph && graphHistory !== null
+      ? connectFilteredGraph(commits, graphHistory)
+      : commits;
+
+  const graph = options.graph ? layoutGraph(graphCommits) : null;
   if (options.maxCount !== undefined) commits = commits.slice(0, options.maxCount);
   const decorations = await branchDecorations(ctx);
   const oneline = options.oneline ?? false;

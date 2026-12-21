@@ -441,6 +441,74 @@ describe("git log history filters", () => {
     expect(threeDot.output).toContain("Feature change");
     expect(threeDot.output).toContain("feature.txt");
   });
+
+  it("keeps graph lanes connected when commits are filtered by path", async () => {
+    const ws = await createTestWorkspace();
+    await ws.git.init();
+
+    await commit(
+      ws,
+      "Price change 1",
+      {
+        "src/price.js": "one\n",
+      },
+      fixedNow - 300,
+    );
+
+    await commit(
+      ws,
+      "Unrelated change 1",
+      {
+        "README.md": "docs\n",
+      },
+      fixedNow - 200,
+    );
+
+    await commit(
+      ws,
+      "Price change 2",
+      {
+        "src/price.js": "two\n",
+      },
+      fixedNow - 100,
+    );
+
+    await commit(
+      ws,
+      "Unrelated change 2",
+      {
+        "README.md": "more docs\n",
+      },
+      fixedNow - 50,
+    );
+
+    await commit(
+      ws,
+      "Price change 3",
+      {
+        "src/price.js": "three\n",
+      },
+      fixedNow,
+    );
+
+    const result = await ws.git.log({
+      graph: true,
+      oneline: true,
+      paths: ["src/price.js"],
+    });
+
+    expect(result.data?.commits.map((commit) => commit.message)).toEqual([
+      "Price change 3",
+      "Price change 2",
+      "Price change 1",
+    ]);
+
+    const graphPrefixes = result.output
+      .split("\n")
+      .map((line) => line.match(/^[|* ]+/)?.[0]?.trimEnd());
+
+    expect(graphPrefixes).toEqual(["*", "*", "*"]);
+  });
 });
 
 describe("git diff between commits", () => {
