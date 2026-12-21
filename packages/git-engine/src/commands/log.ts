@@ -11,11 +11,7 @@ import {
   readCommitterTimestamp,
   resolveRefOrNull,
 } from "../engine/repository";
-import {
-  connectFilteredGraph,
-  drawCommitLines,
-  layoutGraph,
-} from "../engine/log-graph";
+import { connectFilteredGraph, drawCommitLines, layoutGraph } from "../engine/log-graph";
 import { matchesAny, parsePathspecs } from "../engine/pathspec";
 import { readRemoteTrackingBranches, readTags } from "../engine/refs";
 import { parseRevisionRange, resolveRevision, unknownRevisionMessage } from "../engine/revisions";
@@ -225,9 +221,7 @@ export async function runLog(ctx: GitContext, options: GitLogOptions = {}): Prom
 
   // Reconnect filtered commits before laying out the graph.
   const graphCommits =
-    options.graph && graphHistory !== null
-      ? connectFilteredGraph(commits, graphHistory)
-      : commits;
+    options.graph && graphHistory !== null ? connectFilteredGraph(commits, graphHistory) : commits;
 
   const graph = options.graph ? layoutGraph(graphCommits) : null;
   if (options.maxCount !== undefined) commits = commits.slice(0, options.maxCount);

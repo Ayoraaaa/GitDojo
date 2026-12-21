@@ -121,19 +121,13 @@ export function connectFilteredGraph<T extends GraphCommit>(
     const hiddenCommit = historyByOid.get(oid);
     if (hiddenCommit === undefined) return [];
 
-    return hiddenCommit.parents.flatMap((parent) =>
-      findVisibleAncestors(parent, visited),
-    );
+    return hiddenCommit.parents.flatMap((parent) => findVisibleAncestors(parent, visited));
   }
 
   return commits.map((commit) => ({
     ...commit,
     parents: [
-      ...new Set(
-        commit.parents.flatMap((parent) =>
-          findVisibleAncestors(parent, new Set()),
-        ),
-      ),
+      ...new Set(commit.parents.flatMap((parent) => findVisibleAncestors(parent, new Set()))),
     ],
   }));
 }
